@@ -153,6 +153,10 @@ struct DoppelApp: App {
                 let key = a.hotkey.map { "⌃⌥\($0)" } ?? "  "
                 print("\(key)  \(a.id.padding(toLength: 20, withPad: " ", startingAt: 0)) \(a.dockName.padding(toLength: 22, withPad: " ", startingAt: 0)) \(state)")
             }
+            for k in s.skydives {
+                let state = s.skydiveRunning == k.id ? "running" : "closed"
+                print("⌃⌥0  \("skydive".padding(toLength: 20, withPad: " ", startingAt: 0)) \("Skydive (\(k.account.name))".padding(toLength: 22, withPad: " ", startingAt: 0)) \(state)")
+            }
             exit(0)
 
         case "--list":

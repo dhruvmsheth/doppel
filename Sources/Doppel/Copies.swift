@@ -22,8 +22,9 @@ enum CopyError: LocalizedError {
 
 enum Copies {
     static let schema = 1
-    static let identityName = "Doppel Local Signing"
-    static let bundlePrefix = "app.doppel.copy."
+    static var identityName: String { ConfigStore.current.copies?.identity ?? "Doppel Local Signing" }
+    static var bundlePrefix: String { ConfigStore.current.copies?.bundlePrefix ?? "app.doppel.copy." }
+    static var folder: URL { ConfigStore.current.copies?.folder.map { URL(fileURLWithPath: expand($0)) } ?? Paths.copies }
     static let lsregister = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
     /// Entitlements tied to the app maker's Apple team. A self-signed copy can't carry them.
     static let restricted = ["com.apple.application-identifier", "com.apple.developer.team-identifier",
@@ -35,7 +36,7 @@ enum Copies {
         style != .off && a.copy != false && a.appKind != nil
     }
 
-    static func url(_ a: Account) -> URL { Paths.copies.appendingPathComponent("\(a.dockName).app") }
+    static func url(_ a: Account) -> URL { folder.appendingPathComponent("\(a.dockName).app") }
     static func bundleID(_ a: Account) -> String { bundlePrefix + a.id }
 
     struct Marker: Codable, Equatable { var schema: Int; var appVersion: String; var look: String }
@@ -75,9 +76,9 @@ enum Copies {
             throw CopyError.failed("the signing identity \"\(identityName)\" is missing; run ./setup.sh --icons")
         }
         guard let kind = a.appKind, let marker = marker(a, c) else { throw CopyError.failed("can't read \(a.app)") }
-        try fm.createDirectory(at: Paths.copies, withIntermediateDirectories: true)
-        let tmp = Paths.copies.appendingPathComponent(".build-\(a.id)")
-        let work = Paths.copies.appendingPathComponent(".work-\(a.id)")
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        let tmp = folder.appendingPathComponent(".build-\(a.id)")
+        let work = folder.appendingPathComponent(".work-\(a.id)")
         try? fm.removeItem(at: tmp); try? fm.removeItem(at: work)
         try fm.createDirectory(at: work, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: work); try? fm.removeItem(at: tmp) }
@@ -168,7 +169,7 @@ enum Copies {
 
     /// Remove every copy (used when icons are turned off from the command line, and by uninstall).
     static func removeAll() {
-        for u in (try? FileManager.default.contentsOfDirectory(at: Paths.copies, includingPropertiesForKeys: nil)) ?? []
+        for u in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
         where u.pathExtension == "app" {
             run(lsregister, ["-u", u.path])
             try? FileManager.default.trashItem(at: u, resultingItemURL: nil)

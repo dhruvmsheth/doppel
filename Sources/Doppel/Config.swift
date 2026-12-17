@@ -55,8 +55,17 @@ enum IconStyle: String, Codable, CaseIterable {
     }
 }
 
+/// Where account copies live and how they're signed. Only needed to adopt copies made by another
+/// tool, so macOS keeps their keychain access, privacy permissions and Dock pins.
+struct CopySettings: Codable {
+    var folder: String?          // default ~/Library/Application Support/Doppel/Copies
+    var bundlePrefix: String?    // default "app.doppel.copy."
+    var identity: String?        // default "Doppel Local Signing"
+}
+
 struct Config: Codable {
     var icons: IconStyle = .off
+    var copies: CopySettings?
     /// Optional tile gradients for `tint`, top colour then bottom, such as ["#34506B", "#1A2C40"].
     var colors: [String: [String]]?
     var accounts: [Account] = []
@@ -69,6 +78,7 @@ struct Config: Codable {
         let c = try d.container(keyedBy: CodingKeys.self)
         icons = try c.decodeIfPresent(IconStyle.self, forKey: .icons) ?? .off
         colors = try c.decodeIfPresent([String: [String]].self, forKey: .colors)
+        copies = try c.decodeIfPresent(CopySettings.self, forKey: .copies)
         accounts = try c.decodeIfPresent([Account].self, forKey: .accounts) ?? []
     }
 }
@@ -86,19 +96,23 @@ enum Paths {
 
 enum ConfigStore {
     static var lastError: String?
+    /// The config last loaded, for code that has no Switcher at hand.
+    nonisolated(unsafe) static var current = Config()
 
     static func load() -> Config {
         lastError = nil
         guard let data = try? Data(contentsOf: Paths.configFile) else {
             let c = starter()
             save(c)
+            current = c
             return c
         }
-        do { return try JSONDecoder().decode(Config.self, from: data) }
+        do { current = try JSONDecoder().decode(Config.self, from: data) }
         catch {
             lastError = "config.json could not be read: \(error.localizedDescription)"
-            return Config()
+            current = Config()
         }
+        return current
     }
 
     static func save(_ c: Config) {

@@ -46,6 +46,9 @@ final class Switcher: ObservableObject {
     /// The account whose window is in front (nil when some other app is).
     @Published var front: String?
     @Published var axTrusted = AXIsProcessTrusted()
+    /// Codex accounts that have Skydive, and which one's Skydive is running ("?" = unknown copy).
+    @Published var skydives: [SkydiveInstall] = []
+    @Published var skydiveRunning: String?
     /// Freshly launched accounts still waiting for their first window to be brought forward.
     var pendingFocus: Set<String> = []
     /// Start times shown instead of the real ones (only for the README screenshot).
@@ -102,6 +105,8 @@ final class Switcher: ObservableObject {
         }
         running = map
         launching.subtract(map.keys)
+        skydives = Skydive.installs(accounts)
+        skydiveRunning = Skydive.running(skydives).map { $0.1?.id ?? "?" }
         if let fp = NSWorkspace.shared.frontmostApplication?.processIdentifier, fp != getpid() {
             front = map.first(where: { $0.value == fp })?.key
         }
@@ -263,6 +268,12 @@ final class Switcher: ObservableObject {
         demoStarts[id] ?? running[id].flatMap { NSRunningApplication(processIdentifier: $0)?.launchDate }
     }
 
+    func openSkydive(_ s: SkydiveInstall? = nil) {
+        refresh()
+        guard let s = s ?? Skydive.preferred(skydives) else { return }
+        Skydive.open(s, among: skydives) { [weak self] in self?.refresh() }
+    }
+
     func quit(_ a: Account) {
         if let pid = running[a.id] { NSRunningApplication(processIdentifier: pid)?.terminate() }
     }
@@ -272,6 +283,12 @@ final class Switcher: ObservableObject {
     private func registerHotkeys() {
         for ref in hotkeys { if let ref { UnregisterEventHotKey(ref) } }
         hotkeys = []
+        var zero: EventHotKeyRef?
+        if !Skydive.installs(accounts).isEmpty {
+            RegisterEventHotKey(UInt32(kVK_ANSI_0), UInt32(controlKey | optionKey),
+                                EventHotKeyID(signature: OSType(0x4450_504C), id: 10), GetApplicationEventTarget(), 0, &zero)
+            hotkeys.append(zero)
+        }
         let codes = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9]
         for a in accounts {
             guard let n = a.hotkey, (1...9).contains(n) else { continue }
@@ -283,6 +300,7 @@ final class Switcher: ObservableObject {
     }
 
     func handleHotkey(_ n: Int) {
+        if n == 10 { openSkydive(); return }
         if let a = accounts.first(where: { $0.hotkey == n }) { open(a) }
     }
 }

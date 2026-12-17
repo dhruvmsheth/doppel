@@ -37,6 +37,15 @@ At the top level, `icons` is `off`, `tint` or `badge`, and `colors` overrides th
 "colors": { "work": ["#3B4A6B", "#1F2740"], "personal": ["#C08457", "#7A4E2E"] }
 ```
 
+`copies` is only for adopting Dock copies that another tool already made. Keeping their folder,
+bundle id prefix and signing identity means macOS keeps their keychain access, privacy permissions
+and Dock pins:
+
+```json
+"copies": { "folder": "~/Library/Application Support/Old Tool/Instances",
+            "bundlePrefix": "com.example.old-tool.", "identity": "Old Tool Local Signing" }
+```
+
 ## Command line
 
 The app binary doubles as a command line tool:
@@ -103,6 +112,14 @@ The re-signing has costs, so this part is **opt-in and experimental**:
 - If Claude or ChatGPT changes how its app is put together, copies may stop launching until Doppel is
   fixed. When a copy fails to build, Doppel opens the plain app instead. Your data is stored outside
   the copies, so a broken copy never costs you a chat.
+
+## Skydive
+
+Skydive is the Codex app's voice and screen helper. OpenAI turns it on per ChatGPT account, so it
+needs an account signed in with ChatGPT, not an API key. Codex installs it into that account's
+Codex folder (`<CODEX_HOME>/skydive/Skydive.app`). When any account has it, Doppel adds a Skydive
+row and <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>0</kbd>. Only one Skydive runs at a time: picking another
+account's Skydive quits the running one first.
 
 ## Good to know
 

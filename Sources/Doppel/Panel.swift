@@ -127,6 +127,11 @@ struct MenuPanel: View {
                              launching: model.launching.contains(a.id) || model.building.contains(a.id),
                              open: { if !pinned { dismiss() }; model.open(a) }, quit: { model.quit(a) })
                 }
+                if !model.skydives.isEmpty && (tab == "All" || tab == AppKind.codex.label) {
+                    SkydiveRow(installs: model.skydives, running: model.skydiveRunning,
+                               open: { s in if !pinned { dismiss() }; model.openSkydive(s) },
+                               quit: { Skydive.quit(model.skydives) })
+                }
                 if model.accounts.isEmpty {
                     Text("No accounts yet. Run ./setup.sh, or choose Edit accounts… below.")
                         .font(.system(size: 12)).foregroundStyle(.secondary).padding(14)
@@ -284,6 +289,79 @@ struct PanelRow: View {
         if m < 60 { return "\(m)m" }
         let h = m / 60
         return h < 24 ? "\(h)h \(m % 60)m" : "\(h / 24)d \(h % 24)h"
+    }
+}
+
+/// One row for Skydive. With more than one Codex account that has it, a small switch picks whose.
+struct SkydiveRow: View {
+    let installs: [SkydiveInstall]
+    let running: String?
+    let open: (SkydiveInstall?) -> Void
+    let quit: () -> Void
+    @State private var hover = false
+
+    var current: SkydiveInstall? {
+        installs.first { $0.id == running } ?? Skydive.preferred(installs)
+    }
+
+    var body: some View {
+        Button { open(current) } label: {
+            HStack(spacing: 11) {
+                ZStack(alignment: .bottomTrailing) {
+                    Image(nsImage: NSWorkspace.shared.icon(forFile: installs[0].url.path)).resizable().frame(width: 34, height: 34)
+                    if running != nil {
+                        Circle().fill(Brand.live).frame(width: 9, height: 9)
+                            .overlay(Circle().stroke(Color(nsColor: .windowBackgroundColor), lineWidth: 1.8))
+                            .offset(x: 1, y: 1)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 5) {
+                        Text("Skydive").font(.system(size: 13.5, weight: .semibold))
+                        if let c = current { Text(c.account.name).font(.system(size: 13.5)).foregroundStyle(.tertiary) }
+                    }
+                    Text(running == nil ? "Voice and screen helper" : "Running")
+                        .font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 6)
+                if installs.count > 1 {
+                    HStack(spacing: 2) {
+                        ForEach(installs) { s in
+                            Button { open(s) } label: {
+                                Text(s.account.name).font(.system(size: 11, weight: .medium))
+                                    .padding(.horizontal, 7).padding(.vertical, 3)
+                                    .foregroundStyle(s.id == current?.id ? .primary : .secondary)
+                                    .background(Capsule().fill(Color.primary.opacity(s.id == current?.id ? 0.10 : 0)))
+                                    .contentShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .help("Open \(s.account.name)'s Skydive")
+                        }
+                    }
+                } else if hover, running != nil {
+                    Button(action: quit) {
+                        Image(systemName: "xmark").font(.system(size: 10, weight: .bold))
+                            .frame(width: 22, height: 22)
+                            .background(Circle().fill(Color.primary.opacity(0.08)))
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Quit Skydive")
+                } else {
+                    Text("⌃⌥0").font(.system(size: 11, weight: .medium, design: .rounded)).foregroundStyle(.tertiary)
+                }
+            }
+            .padding(.horizontal, 8).padding(.vertical, 7)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(RowStyle(hover: hover, isFront: false))
+        .onHover { h in withAnimation(.easeOut(duration: 0.1)) { hover = h } }
+        .contextMenu {
+            ForEach(installs) { s in Button("Open \(s.account.name)'s Skydive") { open(s) } }
+            if running != nil { Button("Quit Skydive", action: quit) }
+        }
+        .opacity(running == nil ? 0.75 : 1)
+        .help("⌃⌥0")
     }
 }
 
