@@ -3,7 +3,7 @@
 <p align="center">Run every Claude and Codex account side by side on your Mac.</p>
 
 <p align="center">
-  <img src="docs/screenshot.png" alt="Doppel's menu-bar panel with two Claude and two Codex accounts, and their own Dock icons" width="720">
+  <img src="docs/screenshot.png" alt="Doppel's panel dropping from the Mac menu bar, listing two Claude and two Codex accounts" width="100%">
 </p>
 
 Doppel is a menu-bar app for people with more than one Claude or ChatGPT (Codex) account, such as

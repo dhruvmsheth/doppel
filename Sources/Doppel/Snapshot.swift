@@ -1,5 +1,5 @@
 // `Doppel --snapshot <png>` draws the README screenshot: the real panel and icons, filled with demo
-// accounts, under a menu bar and above a Dock. Nothing is read from or written to your config.
+// accounts, dropping from a Mac menu bar. Nothing is read from or written to your config.
 
 import AppKit
 import SwiftUI
@@ -35,88 +35,81 @@ enum Snapshot {
         print("wrote \(path)")
     }
 
+    /// A strip of a Mac screen: the menu bar across the top and Doppel's panel dropping from its icon.
     struct Scene: View {
         let model: Switcher
         let updates: Updater
-        let size = CGSize(width: 880, height: 570)
+        let width: CGFloat = 1100, height: CGFloat = 410, bar: CGFloat = 34
 
         var body: some View {
             ZStack(alignment: .top) {
                 wallpaper
-                VStack(spacing: 0) {
-                    menuBar
-                    HStack(alignment: .top) {
-                        MenuPanel(model: model, updates: updates)
-                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(white: 0.965)))
-                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(.black.opacity(0.08)))
-                            .shadow(color: .black.opacity(0.25), radius: 18, y: 10)
-                            .padding(.top, 7)
+                menuBar
+            }
+            .overlayPreferenceValue(IconBounds.self) { anchor in
+                GeometryReader { geo in
+                    if let anchor {
+                        let icon = geo[anchor]
+                        panel.position(x: icon.midX, y: bar + 6 + panelHeight / 2)
                     }
-                    Spacer()
-                    dock.padding(.bottom, 14)
                 }
             }
-            .frame(width: size.width, height: size.height)
+            .frame(width: width, height: height)
+            .clipped()
+        }
+
+        var panelHeight: CGFloat { 318 }
+
+        var panel: some View {
+            MenuPanel(model: model, updates: updates)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(white: 0.975)))
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(.black.opacity(0.10), lineWidth: 0.5))
+                .shadow(color: .black.opacity(0.22), radius: 22, y: 12)
+                .fixedSize()
         }
 
         var wallpaper: some View {
             ZStack {
-                LinearGradient(colors: [Color(hex: 0x1C2738), Color(hex: 0x2E4152), Color(hex: 0x4D6656)],
+                LinearGradient(colors: [Color(hex: 0x3C5A78), Color(hex: 0x5F7F8C), Color(hex: 0x8FA88E)],
                                startPoint: .topLeading, endPoint: .bottomTrailing)
-                RadialGradient(colors: [Color(hex: 0x93B087).opacity(0.45), .clear], center: .init(x: 0.15, y: 0.9),
-                               startRadius: 0, endRadius: 520)
-                RadialGradient(colors: [Color(hex: 0x6E8FB5).opacity(0.35), .clear], center: .init(x: 0.85, y: 0.05),
-                               startRadius: 0, endRadius: 480)
                 // Fine grain hides the banding an 8-bit gradient would show.
                 Canvas { ctx, size in
                     var rng = SystemRandomNumberGenerator()
-                    for _ in 0..<60000 {
+                    for _ in 0..<40000 {
                         let p = CGPoint(x: .random(in: 0..<size.width, using: &rng), y: .random(in: 0..<size.height, using: &rng))
                         ctx.fill(Path(CGRect(origin: p, size: CGSize(width: 0.7, height: 0.7))),
-                                 with: .color(Bool.random() ? .white.opacity(0.06) : .black.opacity(0.08)))
+                                 with: .color(Bool.random() ? .white.opacity(0.05) : .black.opacity(0.06)))
                     }
                 }
             }
         }
 
         var menuBar: some View {
-            HStack(spacing: 18) {
+            HStack(spacing: 20) {
                 Text("Finder").font(.system(size: 13.5, weight: .bold))
-                Text("File").font(.system(size: 13.5))
-                Text("Edit").font(.system(size: 13.5))
-                Text("View").font(.system(size: 13.5))
+                ForEach(["File", "Edit", "View", "Go", "Window", "Help"], id: \.self) { Text($0).font(.system(size: 13.5)) }
                 Spacer()
-                Image(systemName: "wifi").font(.system(size: 14, weight: .semibold))
-                Image(systemName: "battery.75percent").font(.system(size: 15))
-                Image(systemName: "magnifyingglass").font(.system(size: 13.5, weight: .semibold))
-                Text("Thu 9:41").font(.system(size: 13.5, weight: .medium))
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 16)
-            .frame(height: 32)
-            .overlay {
                 let live = model.accounts.filter { model.running[$0.id] != nil }
                 Image(nsImage: MenuBarStack.image(for: live, model.config))
-                    .padding(.horizontal, 9).padding(.vertical, 3)
-                    .background(Capsule().fill(.white.opacity(0.22)))
-            }
-            .background(.black.opacity(0.28))
-        }
-
-        var dock: some View {
-            HStack(spacing: 12) {
-                ForEach(model.accounts) { a in
-                    VStack(spacing: 5) {
-                        Image(nsImage: Avatar.icon(a, model.config)).resizable().frame(width: 62, height: 62)
-                        Circle().fill(.white.opacity(model.running[a.id] != nil ? 0.85 : 0)).frame(width: 4.5, height: 4.5)
-                    }
+                    .padding(.horizontal, 8).frame(height: 24)
+                    .background(Capsule().fill(.white.opacity(0.25)))
+                    .anchorPreference(key: IconBounds.self, value: .bounds) { $0 }
+                ForEach(["wifi", "battery.75percent", "magnifyingglass", "switch.2"], id: \.self) {
+                    Image(systemName: $0).font(.system(size: 14, weight: .medium))
                 }
+                Text("Thu Dec 17  9:41 AM").font(.system(size: 13.5, weight: .medium))
             }
-            .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 5)
-            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.white.opacity(0.16)))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(.white.opacity(0.22)))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 18)
+            .frame(width: width, height: bar)
+            .background(.black.opacity(0.18))
         }
+    }
+
+    struct IconBounds: PreferenceKey {
+        static var defaultValue: Anchor<CGRect>?
+        static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
     }
 }
 
