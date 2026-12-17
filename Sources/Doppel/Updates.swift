@@ -31,6 +31,7 @@ struct UpdateInfo {
     var staged: String?          // newer version already downloaded and verified
     var stagedPath: String?
     var rollback: String?        // newest rollback copy's version
+    var remoteURL: String?       // newer version published but not downloaded yet (ChatGPT)
 }
 
 func shortVersion(_ app: String) -> String {
@@ -44,6 +45,12 @@ func versionGreater(_ a: String, _ b: String) -> Bool {
         if l != r { return l > r }
     }
     return false
+}
+
+func firstGroup(_ pattern: String, in s: String) -> String? {
+    guard let re = try? NSRegularExpression(pattern: pattern),
+          let m = re.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)), let r = Range(m.range(at: 1), in: s) else { return nil }
+    return String(s[r])
 }
 
 func teamID(_ path: String) -> String? {
@@ -79,7 +86,45 @@ final class Updater: ObservableObject {
             i.rollback = rollbacks(t).first.map { shortVersion($0.path) }
             info[t.id] = i
         }
+        Task { await checkRemote() }
     }
+
+    // MARK: ChatGPT's published feed
+    // Account copies can't install ChatGPT's own (delta) updates, and the real app only downloads
+    // updates while it runs, which it never does when every account runs from a copy. So read the
+    // same Sparkle feed the app uses and download the full, OpenAI-signed build ourselves.
+
+    static let chatgptFeed = URL(string: "https://persistent.oaistatic.com/codex-app-prod/appcast.xml")!
+
+    func checkRemote() async {
+        guard let t = AppTarget.all.first(where: { $0.id == "chatgpt" }), info[t.id]?.staged == nil,
+              let (data, _) = try? await URLSession.shared.data(from: Self.chatgptFeed),
+              let xml = String(data: data, encoding: .utf8),
+              let item = xml.range(of: "<item>").map({ String(xml[$0.upperBound...]) }),
+              let v = firstGroup("<sparkle:shortVersionString>([^<]+)<", in: item),
+              let url = firstGroup("url=\"([^\"]+\\.zip)\"", in: item),
+              versionGreater(v, shortVersion(t.path)) else { return }
+        info[t.id]?.staged = v
+        info[t.id]?.remoteURL = url
+    }
+
+    /// Download and unpack the published build; the signature is checked by update() as usual.
+    func download(_ t: AppTarget, from url: String, version v: String) async -> (String, String)? {
+        guard let u = URL(string: url) else { return nil }
+        say("Downloading \(t.name) \(v)…")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("doppel-\(t.id)-\(v)")
+        try? FileManager.default.removeItem(at: dir)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        guard let (file, _) = try? await URLSession.shared.download(from: u) else { say("Could not download \(t.name) \(v)."); return nil }
+        let zip = dir.appendingPathComponent("update.zip")
+        try? FileManager.default.moveItem(at: file, to: zip)
+        let out = dir.appendingPathComponent("x")
+        let code = await Task.detached { run("/usr/bin/ditto", ["-x", "-k", zip.path, out.path]).0 }.value
+        let app = out.appendingPathComponent((t.path as NSString).lastPathComponent).path
+        guard code == 0, bundleInfo(app)?["CFBundleIdentifier"] as? String == t.bundleID else { say("The \(t.name) download was not a valid app."); return nil }
+        return (shortVersion(app), app)
+    }
+
 
     // MARK: finding the downloaded update
 
@@ -176,7 +221,9 @@ final class Updater: ObservableObject {
         guard busy == nil else { return }
         busy = t.id; defer { busy = nil; check() }
         let before = shortVersion(t.path)
-        guard let (v, staged) = stagedUpdate(t) else {
+        var found = stagedUpdate(t)
+        if found == nil, let url = info[t.id]?.remoteURL, let v = info[t.id]?.staged { found = await download(t, from: url, version: v) }
+        guard let (v, staged) = found else {
             say("\(t.name) \(before): no newer version downloaded yet. \(t.name) downloads updates by itself while it runs.")
             return
         }
