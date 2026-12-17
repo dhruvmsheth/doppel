@@ -38,4 +38,5 @@ This file is for Claude Code, Codex and other agents asked to set up or change D
 - Build with `scripts/build.sh` (add `--install` to copy into `~/Applications`). There is no Xcode
   project and there are no packages; keep it that way.
 - To try icon styles without building copies: `Doppel --preview-icons <folder>`.
-- `art/banner.swift` draws `docs/banner.png`. Don't add Anthropic or OpenAI artwork to the repository.
+- `Doppel --snapshot docs/screenshot.png` redraws the README screenshot from demo accounts (run it with
+  `CFFIXED_USER_HOME` set to a scratch folder so it can't touch a real config).
