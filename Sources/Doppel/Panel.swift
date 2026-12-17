@@ -122,7 +122,8 @@ struct MenuPanel: View {
 
             VStack(spacing: 0) {
                 ForEach(shown) { a in
-                    PanelRow(account: a, config: model.config, pid: model.running[a.id], isFront: model.front == a.id,
+                    PanelRow(account: a, config: model.config, pid: model.running[a.id], started: model.started(a.id),
+                             isFront: model.front == a.id,
                              launching: model.launching.contains(a.id) || model.building.contains(a.id),
                              open: { if !pinned { dismiss() }; model.open(a) }, quit: { model.quit(a) })
                 }
@@ -200,6 +201,7 @@ struct PanelRow: View {
     let account: Account
     let config: Config
     let pid: pid_t?
+    let started: Date?
     let isFront: Bool
     let launching: Bool
     let open: () -> Void
@@ -265,7 +267,7 @@ struct PanelRow: View {
             }
             .buttonStyle(.plain)
             .help("Quit \(account.dockName)")
-        } else if let pid, let start = NSRunningApplication(processIdentifier: pid)?.launchDate {
+        } else if pid != nil, let start = started {
             TimelineView(.periodic(from: .now, by: 30)) { tl in
                 Text(uptime(from: start, to: tl.date)).font(.system(size: 12, weight: .medium).monospacedDigit())
                     .foregroundStyle(.secondary)

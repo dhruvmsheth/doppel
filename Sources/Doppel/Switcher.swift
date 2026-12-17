@@ -48,6 +48,10 @@ final class Switcher: ObservableObject {
     @Published var axTrusted = AXIsProcessTrusted()
     /// Freshly launched accounts still waiting for their first window to be brought forward.
     var pendingFocus: Set<String> = []
+    /// Start times shown instead of the real ones (only for the README screenshot).
+    var demoStarts: [String: Date] = [:]
+    /// Keeps demo state from being replaced by the real running apps (README screenshot only).
+    var frozen = false
     private var hotkeys: [EventHotKeyRef?] = []
 
     var accounts: [Account] { config.accounts }
@@ -86,6 +90,7 @@ final class Switcher: ObservableObject {
 
     /// Match running app instances to accounts by app bundle (plain or copy) and data folder.
     func refresh() {
+        guard !frozen else { return }
         var map: [String: pid_t] = [:]
         for app in NSWorkspace.shared.runningApplications {
             guard let url = app.bundleURL?.standardizedFileURL.path else { continue }
@@ -251,6 +256,11 @@ final class Switcher: ObservableObject {
                                         returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
         do { _ = try ev.sendEvent(options: [.noReply], timeout: 2) }
         catch { Log.write("reopen \(pid) failed: \(error)") }
+    }
+
+    /// When the account's instance started, for the uptime in the panel.
+    func started(_ id: String) -> Date? {
+        demoStarts[id] ?? running[id].flatMap { NSRunningApplication(processIdentifier: $0)?.launchDate }
     }
 
     func quit(_ a: Account) {

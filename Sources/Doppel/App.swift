@@ -32,6 +32,7 @@ Usage: Doppel [command]
   --update claude|chatgpt   install a downloaded update, then reopen your accounts
   --rollback claude|chatgpt put the previous version back
   --render-icon <png> <px>  write Doppel's own icon (used by the build)
+  --snapshot <png>          draw the README screenshot with demo accounts
   --version
 """
 
@@ -139,6 +140,10 @@ struct DoppelApp: App {
         case "--render-icon":
             guard args.count >= 3, let px = Int(args[2]) else { fail("usage: --render-icon <png> <px>", code: 2) }
             AppIcon.writePNG(size: px, to: args[1]); exit(0)
+
+        case "--snapshot":
+            guard let out = args.dropFirst().first else { fail("usage: --snapshot <png>", code: 2) }
+            Snapshot.render(to: out); exit(0)
 
         case "--status":
             let s = Switcher(hotkeys: false)
