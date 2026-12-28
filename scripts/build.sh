@@ -46,7 +46,13 @@ PLIST
 
 # Sign with the local identity when setup made one: a stable signature keeps the Accessibility
 # permission across rebuilds. Otherwise sign ad hoc.
-identity="$(security find-identity -p codesigning 2>/dev/null | awk '/"Doppel Local Signing"/ {print $2; exit}')"
+# DOPPEL_SIGN_IDENTITY, or the identity named under "copies" in the config, can stand in for it.
+name="${DOPPEL_SIGN_IDENTITY:-Doppel Local Signing}"
+identity="$(security find-identity -p codesigning 2>/dev/null | awk -v n="\"$name\"" 'index($0, n) {print $2; exit}')"
+if [ -z "$identity" ] && [ -f "$HOME/.config/doppel/config.json" ]; then
+  name="$(/usr/bin/plutil -extract copies.identity raw -o - "$HOME/.config/doppel/config.json" 2>/dev/null || true)"
+  [ -n "$name" ] && identity="$(security find-identity -p codesigning 2>/dev/null | awk -v n="\"$name\"" 'index($0, n) {print $2; exit}')"
+fi
 codesign --force --sign "${identity:--}" "$app" >/dev/null
 echo "Built $app"
 

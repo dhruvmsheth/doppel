@@ -367,6 +367,8 @@ struct SkydiveRow: View {
 
 struct PanelUpdates: View {
     @ObservedObject var updates: Updater
+    /// The app whose Check just found nothing new, so its button can say so for a moment.
+    @State private var upToDate: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -393,11 +395,18 @@ struct PanelUpdates: View {
                 ProgressView().controlSize(.small)
             } else if i.staged != nil {
                 PillButton(title: "Update", prominent: true) { Task { await updates.update(t) } }
+            } else if upToDate == t.id {
+                Label("Up to date", systemImage: "checkmark").font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(.secondary).padding(.horizontal, 6)
+                    .transition(.opacity)
             } else {
                 PillButton(title: "Check") {
                     updates.check()
-                    updates.say("\(t.name): " + ((updates.info[t.id]?.staged).map { "\($0) is ready to install." }
-                        ?? "nothing new downloaded yet. \(t.name) fetches updates by itself while it runs."))
+                    if updates.info[t.id]?.staged == nil {
+                        updates.say("\(t.name) \(i.installed) is the newest version on this Mac. \(t.name) downloads updates by itself while it runs.")
+                        withAnimation { upToDate = t.id }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { withAnimation { if upToDate == t.id { upToDate = nil } } }
+                    }
                 }
             }
         }
