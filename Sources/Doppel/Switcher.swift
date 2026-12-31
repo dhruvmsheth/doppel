@@ -8,26 +8,41 @@ import Carbon.HIToolbox
 // MARK: - Process inspection
 
 /// Full argv of a process, read with sysctl(KERN_PROCARGS2). Works for the same user only.
-func processArguments(_ pid: pid_t) -> [String] {
+func processArguments(_ pid: pid_t) -> [String] { processArgsAndEnv(pid).0 }
+
+/// The process's environment, which KERN_PROCARGS2 lists right after argv.
+func processEnvironment(_ pid: pid_t) -> [String: String] {
+    var env: [String: String] = [:]
+    for kv in processArgsAndEnv(pid).1 {
+        guard let eq = kv.firstIndex(of: "=") else { continue }
+        env[String(kv[..<eq])] = String(kv[kv.index(after: eq)...])
+    }
+    return env
+}
+
+private func processArgsAndEnv(_ pid: pid_t) -> ([String], [String]) {
     var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
     var size = 0
-    guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > 0 else { return [] }
+    guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > 0 else { return ([], []) }
     var buf = [UInt8](repeating: 0, count: size)
-    guard sysctl(&mib, 3, &buf, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return [] }
+    guard sysctl(&mib, 3, &buf, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return ([], []) }
     let argc = Int(buf.withUnsafeBytes { $0.load(as: Int32.self) })
     var i = MemoryLayout<Int32>.size
     while i < size && buf[i] != 0 { i += 1 }   // executable path
     while i < size && buf[i] == 0 { i += 1 }   // padding
     var args: [String] = []
+    var env: [String] = []
     var start = i
-    while i < size && args.count < argc {
+    while i < size {
         if buf[i] == 0 {
-            args.append(String(decoding: buf[start..<i], as: UTF8.self))
+            if i == start { break }   // an empty string ends the environment
+            let s = String(decoding: buf[start..<i], as: UTF8.self)
+            if args.count < argc { args.append(s) } else { env.append(s) }
             start = i + 1
         }
         i += 1
     }
-    return args
+    return (args, env)
 }
 
 func userDataDirArg(_ args: [String]) -> String? {
@@ -51,6 +66,9 @@ final class Switcher: ObservableObject {
     @Published var skydiveRunning: String?
     /// Running accounts still on an older version than the app installed now (restart to update).
     @Published var stale: Set<String> = []
+    /// Running accounts whose CLAUDE_CONFIG_DIR / CODEX_HOME isn't the one in the config, so their
+    /// agent reads another account's chats. Shown with a Restart button.
+    @Published var wrongFolder: Set<String> = []
     /// Freshly launched accounts still waiting for their first window to be brought forward.
     var pendingFocus: Set<String> = []
     /// Start times shown instead of the real ones (only for the README screenshot).
@@ -115,6 +133,14 @@ final class Switcher: ObservableObject {
             let changed = (try? FileManager.default.attributesOfItem(atPath: plist)[.modificationDate]) as? Date
             return changed.map { $0 > started } == true ? id : nil
         })
+        wrongFolder = Set(map.compactMap { id, pid in
+            guard let a = accounts.first(where: { $0.id == id }) else { return nil }
+            let env = processEnvironment(pid)
+            guard !env.isEmpty else { return nil }
+            let off = AppKind.allCases.map(\.homeVariable).contains { a.env?[$0].map(expand) != env[$0] }
+            return off ? id : nil
+        })
+        if !wrongFolder.isEmpty { Log.write("wrong agent folder: \(wrongFolder.sorted().joined(separator: ", "))") }
         skydives = Skydive.installs(accounts)
         skydiveRunning = Skydive.running(skydives).map { $0.1?.id ?? "?" }
         if let fp = NSWorkspace.shared.frontmostApplication?.processIdentifier, fp != getpid() {

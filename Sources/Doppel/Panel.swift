@@ -125,7 +125,7 @@ struct MenuPanel: View {
                     PanelRow(account: a, config: model.config, pid: model.running[a.id], started: model.started(a.id),
                              isFront: model.front == a.id,
                              launching: model.launching.contains(a.id) || model.building.contains(a.id),
-                             stale: model.stale.contains(a.id),
+                             stale: model.stale.contains(a.id), wrongFolder: model.wrongFolder.contains(a.id),
                              open: { if !pinned { dismiss() }; model.open(a) }, quit: { model.quit(a) },
                              restart: { model.restart(a) })
                 }
@@ -212,6 +212,7 @@ struct PanelRow: View {
     let isFront: Bool
     let launching: Bool
     var stale = false
+    var wrongFolder = false
     let open: () -> Void
     let quit: () -> Void
     var restart: () -> Void = {}
@@ -254,7 +255,9 @@ struct PanelRow: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                if let d = account.detail {
+                if wrongFolder {
+                    Text("Using another account's chat folder").font(.system(size: 11.5)).foregroundStyle(.red).lineLimit(1)
+                } else if let d = account.detail {
                     Text(d).font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
@@ -268,6 +271,9 @@ struct PanelRow: View {
     @ViewBuilder var trailing: some View {
         if launching {
             ProgressView().controlSize(.small)
+        } else if wrongFolder, pid != nil {
+            PillButton(title: "Fix", prominent: true, action: restart)
+                .help("\(account.dockName) was started with another account's Claude Code or Codex folder, so its chats may look missing. Restart it to fix.")
         } else if stale, pid != nil {
             PillButton(title: "Restart", prominent: true, action: restart)
                 .help("\(account.dockName) is still running an older version. Restart it to use the new one.")
