@@ -105,6 +105,10 @@ struct DoppelApp: App {
     @StateObject private var updates: Updater
 
     init() {
+        // Apps opened through macOS inherit Doppel's own environment, and removing a key from the
+        // launch environment doesn't unset it. So if Doppel was started from a shell that had one
+        // account's CLAUDE_CONFIG_DIR or CODEX_HOME, drop it here, or every account would get it.
+        for k in AppKind.allCases.map(\.homeVariable) { unsetenv(k) }
         let args = Array(CommandLine.arguments.dropFirst())
         if let cmd = args.first, cmd.hasPrefix("--"), cmd != "--background" {
             MainActor.assumeIsolated { Self.command(cmd, args) }
