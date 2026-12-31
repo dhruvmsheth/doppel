@@ -125,7 +125,9 @@ struct MenuPanel: View {
                     PanelRow(account: a, config: model.config, pid: model.running[a.id], started: model.started(a.id),
                              isFront: model.front == a.id,
                              launching: model.launching.contains(a.id) || model.building.contains(a.id),
-                             open: { if !pinned { dismiss() }; model.open(a) }, quit: { model.quit(a) })
+                             stale: model.stale.contains(a.id),
+                             open: { if !pinned { dismiss() }; model.open(a) }, quit: { model.quit(a) },
+                             restart: { model.restart(a) })
                 }
                 if !model.skydives.isEmpty && (tab == "All" || tab == AppKind.codex.label) {
                     SkydiveRow(installs: model.skydives, running: model.skydiveRunning,
@@ -209,8 +211,10 @@ struct PanelRow: View {
     let started: Date?
     let isFront: Bool
     let launching: Bool
+    var stale = false
     let open: () -> Void
     let quit: () -> Void
+    var restart: () -> Void = {}
     @State private var hover = false
 
     var body: some View {
@@ -220,6 +224,7 @@ struct PanelRow: View {
             .contextMenu {
                 Button(pid == nil ? "Open" : "Switch to", action: open)
                 if pid != nil { Button("Quit", action: quit) }
+                if stale { Button("Restart to update", action: restart) }
             }
             .opacity(pid == nil && !launching ? 0.75 : 1)
             .animation(.easeOut(duration: 0.2), value: pid)
@@ -263,6 +268,9 @@ struct PanelRow: View {
     @ViewBuilder var trailing: some View {
         if launching {
             ProgressView().controlSize(.small)
+        } else if stale, pid != nil {
+            PillButton(title: "Restart", prominent: true, action: restart)
+                .help("\(account.dockName) is still running an older version. Restart it to use the new one.")
         } else if hover, pid != nil {
             Button(action: quit) {
                 Image(systemName: "xmark").font(.system(size: 10, weight: .bold))

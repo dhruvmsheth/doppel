@@ -49,6 +49,8 @@ final class Switcher: ObservableObject {
     /// Codex accounts that have Skydive, and which one's Skydive is running ("?" = unknown copy).
     @Published var skydives: [SkydiveInstall] = []
     @Published var skydiveRunning: String?
+    /// Running accounts still on an older version than the app installed now (restart to update).
+    @Published var stale: Set<String> = []
     /// Freshly launched accounts still waiting for their first window to be brought forward.
     var pendingFocus: Set<String> = []
     /// Start times shown instead of the real ones (only for the README screenshot).
@@ -105,6 +107,14 @@ final class Switcher: ObservableObject {
         }
         running = map
         launching.subtract(map.keys)
+        stale = Set(map.compactMap { id, pid in
+            guard let a = accounts.first(where: { $0.id == id }),
+                  let started = NSRunningApplication(processIdentifier: pid)?.launchDate else { return nil }
+            if Copies.wanted(a, style: config.icons) { return Copies.isCurrent(a, config) ? nil : id }
+            let plist = expand(a.app) + "/Contents/Info.plist"
+            let changed = (try? FileManager.default.attributesOfItem(atPath: plist)[.modificationDate]) as? Date
+            return changed.map { $0 > started } == true ? id : nil
+        })
         skydives = Skydive.installs(accounts)
         skydiveRunning = Skydive.running(skydives).map { $0.1?.id ?? "?" }
         if let fp = NSWorkspace.shared.frontmostApplication?.processIdentifier, fp != getpid() {
@@ -272,6 +282,18 @@ final class Switcher: ObservableObject {
         refresh()
         guard let s = s ?? Skydive.preferred(skydives) else { return }
         Skydive.open(s, among: skydives) { [weak self] in self?.refresh() }
+    }
+
+    /// Quit the account and open it again once it has exited, so it runs the installed version.
+    func restart(_ a: Account) {
+        guard let pid = running[a.id], let app = NSRunningApplication(processIdentifier: pid) else { open(a); return }
+        launching.insert(a.id)
+        app.terminate()
+        func wait(_ n: Int) {
+            if app.isTerminated || n >= 80 { refresh(); open(a); return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { wait(n + 1) }
+        }
+        wait(0)
     }
 
     func quit(_ a: Account) {

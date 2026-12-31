@@ -149,7 +149,7 @@ struct DoppelApp: App {
             let s = Switcher(hotkeys: false)
             if let e = s.lastError { fail(e) }
             for a in s.accounts {
-                let state = s.running[a.id].map { "running (pid \($0))" } ?? "closed"
+                let state = (s.running[a.id].map { "running (pid \($0))" } ?? "closed") + (s.stale.contains(a.id) ? ", older version: restart to update" : "")
                 let key = a.hotkey.map { "⌃⌥\($0)" } ?? "  "
                 print("\(key)  \(a.id.padding(toLength: 20, withPad: " ", startingAt: 0)) \(a.dockName.padding(toLength: 22, withPad: " ", startingAt: 0)) \(state)")
             }
